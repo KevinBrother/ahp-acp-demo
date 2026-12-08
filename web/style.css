@@ -1,0 +1,106 @@
+:root {
+  font:
+    16px/1.6 system-ui,
+    sans-serif;
+  color: #202b30;
+  background: #f7f7f2;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+main {
+  max-width: 48rem;
+  margin: auto;
+  padding: clamp(1rem, 5vw, 3rem);
+}
+h1 {
+  font-size: clamp(2rem, 5vw, 3rem);
+  letter-spacing: -0.05em;
+  margin: 0;
+}
+header {
+  border-bottom: 2px solid #244d47;
+  padding-bottom: 1.25rem;
+}
+header p {
+  margin: 0.4rem 0 1rem;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+#status {
+  color: #195a50;
+  font-weight: 700;
+}
+a {
+  color: #195a50;
+}
+button,
+textarea {
+  font: inherit;
+}
+button {
+  border: 1px solid #56716b;
+  border-radius: 0.45rem;
+  background: white;
+  color: #23413d;
+  min-height: 44px;
+  padding: 0.4rem 0.85rem;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.primary {
+  background: #16584c;
+  color: white;
+}
+.turn,
+form {
+  background: #fff;
+  border: 1px solid #d2dad4;
+  border-radius: 0.65rem;
+  padding: 1.2rem;
+  margin: 1rem 0;
+}
+.turn h2 {
+  font-size: 1rem;
+  margin: 0;
+}
+.turn p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.turn aside {
+  padding: 0.65rem 0.85rem;
+  border-left: 3px solid #b37f27;
+  background: #fff6df;
+}
+.turn button {
+  margin: 0.5rem 0.4rem 0 0;
+}
+label {
+  display: block;
+  font-weight: 650;
+}
+textarea {
+  width: 100%;
+  padding: 0.65rem;
+  border: 1px solid #9aa8a1;
+  border-radius: 0.4rem;
+  margin: 0.55rem 0 0.8rem;
+}
+#error {
+  color: #a23128;
+}
+:focus-visible {
+  outline: 3px solid #1175a1;
+  outline-offset: 2px;
+}

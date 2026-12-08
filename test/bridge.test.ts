@@ -29,8 +29,8 @@ function pending(state: ChatState) {
   }
 }
 
-test('两个真实 AHP 连接驱动同一个 stdio ACP Agent', { timeout: 30000 }, async (t) => {
-  const demo = await startDemo();
+test('离线夹具：两个 AHP 连接共享一个 ACP 权限请求', { timeout: 30000 }, async (t) => {
+  const demo = await startDemo({ fixture: true });
   const clients = new Set<AhpClient>();
   t.after(async () => {
     await Promise.all([...clients].map((client) => client.shutdown()));

@@ -104,3 +104,19 @@ textarea {
   outline: 3px solid #1175a1;
   outline-offset: 2px;
 }
+
+details {
+  margin: 1rem 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.88rem;
+}
+#directory {
+  overflow-wrap: anywhere;
+}

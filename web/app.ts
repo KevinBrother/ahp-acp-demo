@@ -50,16 +50,24 @@ function render() {
       if (part.kind !== 'toolCall') continue;
       const call = part.toolCall;
       const panel = node('aside', call.displayName || call.toolName);
+      if ('confirmed' in call && call.confirmed === 'user-action')
+        panel.append(node('small', '用户已批准'));
+      if ('toolInput' in call && typeof call.toolInput === 'string')
+        panel.append(node('pre', call.toolInput));
       if (call.status === 'pending-confirmation') {
         panel.append(node('div', '等待审批'));
-        for (const [label, allowed] of [
-          ['允许一次', true],
-          ['拒绝', false],
-        ] as const) {
-          const button = node('button', label);
+        const options = call.options?.length
+          ? call.options
+          : [
+              { id: undefined, label: '允许一次', kind: 'approve' },
+              { id: undefined, label: '拒绝', kind: 'deny' },
+            ];
+        for (const option of options) {
+          const button = node('button', option.label);
           button.disabled = !online;
           button.onclick = () => {
-            if (client && online) confirm(client, chat, turn.id, call.toolCallId, allowed);
+            if (client && online)
+              confirm(client, chat, turn.id, call.toolCallId, option.kind === 'approve', option.id);
           };
           panel.append(button);
         }
@@ -72,6 +80,20 @@ function render() {
   send.disabled = !online || !!state?.activeTurn;
   stop.disabled = !online || !state?.activeTurn;
 }
+
+async function refreshDiff() {
+  if (!token) return;
+  const response = await fetch('/workspace', { headers: { Authorization: 'Bearer ' + token } });
+  if (!response.ok) throw new Error('读取工作区失败 (' + response.status + ')');
+  const info = await response.json();
+  element('small', 'directory').textContent = info.displayName + ' · ' + info.directory;
+  element('pre', 'diff').textContent = info.diff || '与启动时相比暂无修改。';
+}
+element('button', 'approval-example').onclick = () => {
+  message.value = `请使用 exec_command 请求一次性人工审批（sandbox_permissions=require_escalated），只运行 node -e 'console.log("AHP_PAIR_OK")'，不要请求保存规则。此次用于验证另一个客户端能批准这条命令。`;
+  message.focus();
+};
+element('button', 'refresh').onclick = () => void refreshDiff().catch(showError);
 
 async function join() {
   const current = ++generation;
@@ -90,6 +112,8 @@ async function join() {
       chat,
       (snapshot) => {
         if (current === generation) {
+          const ended = state?.activeTurn && !snapshot.activeTurn;
+          if (!state || ended) void refreshDiff().catch(showError);
           state = snapshot;
           render();
         }

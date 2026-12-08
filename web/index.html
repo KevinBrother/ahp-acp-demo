@@ -5,20 +5,29 @@
   ><link rel="stylesheet" href="/style.css" />
   <main>
     <header>
-      <h1>共享会话</h1>
-      <p>在另一个窗口打开同一链接，即可接手审批。</p>
+      <h1>Codex 共享会话</h1>
+      <p>发送文件修改任务，在另一个窗口查看进度和磁盘 diff。</p>
       <div class="bar">
         <span id="status" role="status">连接中</span><button id="connection" disabled>断开</button
         ><a href="" target="_blank" rel="noopener">打开第二个客户端 ↗</a>
       </div>
     </header>
+    <details open>
+      <summary>工作区 · greet.ts 的磁盘差异</summary>
+      <small id="directory"></small>
+      <pre id="diff"></pre>
+      <button id="refresh" type="button">刷新 diff</button>
+    </details>
     <section id="history" aria-label="会话记录"></section>
     <p id="error" role="alert"></p>
     <form>
-      <label for="message">发给字符计数 Agent</label
-      ><textarea id="message" required rows="2" maxlength="4000">Hello 世界</textarea>
+      <label for="message">发给 Codex</label
+      ><textarea id="message" required rows="2" maxlength="4000">
+请阅读 greet.ts，将问候语改为中文「你好，名字！」，处理名字两端的空格。请实际修改文件。</textarea
+      >
       <div class="bar">
         <button class="primary" id="send" disabled>发送消息</button
+        ><button type="button" id="approval-example">填入审批示例</button
         ><button type="button" id="cancel" disabled>取消本轮</button>
       </div>
     </form>

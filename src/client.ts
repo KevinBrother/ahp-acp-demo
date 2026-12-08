@@ -75,11 +75,13 @@ export function confirm(
   turnId: string,
   toolCallId: string,
   approved: boolean,
+  selectedOptionId?: string,
 ) {
   return client.dispatch(chat, {
     type: ActionType.ChatToolCallConfirmed,
     turnId,
     toolCallId,
+    selectedOptionId,
     ...(approved
       ? { approved: true as const, confirmed: ToolCallConfirmationReason.UserAction }
       : { approved: false as const, reason: ToolCallCancellationReason.Denied }),

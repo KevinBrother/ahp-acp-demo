@@ -6,12 +6,14 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { build } from 'esbuild';
 import { createHost, createPeer, receive } from '@ahpd/sdk';
 import { acpAgent } from '@ahpd/agent-acp';
+import { ActionType } from '@microsoft/agent-host-protocol';
+import { createWorkspace, greetingDiff } from './workspace.ts';
 import { connect } from './client.ts';
 
 const root = new URL('../', import.meta.url);
 const file = (path: string) => fileURLToPath(new URL(path, root));
 
-export async function startDemo({ port = 0, host = '127.0.0.1' } = {}) {
+export async function startDemo({ port = 0, host = '127.0.0.1', fixture = false } = {}) {
   const token = randomBytes(24).toString('hex');
   const bundle = await build({
     entryPoints: [file('web/app.ts')],
@@ -24,18 +26,43 @@ export async function startDemo({ port = 0, host = '127.0.0.1' } = {}) {
     ['/style.css', ['text/css; charset=utf-8', await readFile(file('web/style.css'))]],
     ['/app.js', ['text/javascript', bundle.outputFiles[0].contents]],
   ]);
+  const directory = await createWorkspace();
+  const provider = fixture ? 'counter' : 'codex';
+  const displayName = fixture ? '字符计数（测试夹具）' : 'OpenAI Codex';
   const agent = acpAgent({
-    provider: 'counter',
-    displayName: '字符计数',
+    provider,
+    displayName,
     command: process.execPath,
-    // The bundled counter never reads project configuration, files or hooks.
-    honoursTrust: true,
-    args: [file('src/agent.ts')],
-    cwd: file('.'),
+    cwd: directory,
+    hostTools: false,
+    args: [
+      fixture
+        ? file('test/fixtures/counter.ts')
+        : fileURLToPath(import.meta.resolve('@agentclientprotocol/codex-acp')),
+    ],
+    env: fixture ? {} : { INITIAL_AGENT_MODE: 'read-only' },
   });
-  const bridge = createHost({ path: file('.'), agents: [agent], deltaWindowMs: 0 });
+  const bridge = createHost({
+    path: directory,
+    agents: [agent],
+    deltaWindowMs: 0,
+    terminalAutoApproveDefaults: 'none',
+  });
   const sockets = new WebSocketServer({ noServer: true });
   const http = createServer((req, res) => {
+    if (req.url === '/workspace' && req.method === 'GET') {
+      if (req.headers.authorization !== 'Bearer ' + token) {
+        res.writeHead(403).end();
+        return;
+      }
+      void greetingDiff(directory)
+        .then((diff) => {
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+          res.end(JSON.stringify({ provider, displayName, directory, diff }));
+        })
+        .catch(() => res.writeHead(500).end('读取工作区差异失败'));
+      return;
+    }
     const asset = assets.get(req.url ?? '');
     if (!asset || req.method !== 'GET') {
       res.writeHead(404).end();
@@ -89,11 +116,18 @@ export async function startDemo({ port = 0, host = '127.0.0.1' } = {}) {
   let setup;
   try {
     setup = await connect(url, randomUUID());
-    const channel = 'counter:/' + randomUUID();
+    const uri = pathToFileURL(directory).href;
+    setup.dispatch('ahp-root://', {
+      type: ActionType.RootConfigChanged,
+      config: {
+        workspaceTrust: { enabled: true, trustedUris: [uri] },
+      },
+    });
+    const channel = provider + ':/' + randomUUID();
     await setup.request('createSession', {
       channel,
-      provider: 'counter',
-      workingDirectories: [pathToFileURL(file('.')).href],
+      provider,
+      workingDirectories: [uri],
     });
     const { result } = await setup.subscribe(channel);
     const session = result.snapshot?.state;
@@ -101,6 +135,7 @@ export async function startDemo({ port = 0, host = '127.0.0.1' } = {}) {
     if (!chat) throw new Error('Host returned no default chat');
     return {
       url,
+      directory,
       chat,
       close,
       address,

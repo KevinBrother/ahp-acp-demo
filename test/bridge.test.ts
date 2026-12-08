@@ -1,10 +1,12 @@
+import type { ActiveTurn, ChatState, Turn } from '@microsoft/agent-host-protocol';
+import type { AhpClient } from '@microsoft/agent-host-protocol/client';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
-import { startDemo } from '../src/server.js';
-import { connect, watchChat, sendPrompt, confirm, cancel } from '../src/client.js';
+import { startDemo } from '../src/server.ts';
+import { connect, watchChat, sendPrompt, confirm, cancel } from '../src/client.ts';
 
-async function until(read, label) {
+async function until<T>(read: () => T | undefined, label: string): Promise<T> {
   const end = Date.now() + 7000;
   do {
     const result = read();
@@ -13,30 +15,46 @@ async function until(read, label) {
   } while (Date.now() < end);
   assert.fail('等待超时：' + label);
 }
-const text = (turn) =>
+const text = (turn: ActiveTurn | Turn | undefined) =>
   turn?.responseParts
     .filter((p) => p.kind === 'markdown')
     .map((p) => p.content)
-    .join('');
-const pending = (state) =>
-  state?.activeTurn?.responseParts.find((p) => p.toolCall?.status === 'pending-confirmation')?.toolCall;
+    .join('') ?? '';
+function pending(state: ChatState) {
+  const turn = state.activeTurn;
+  if (!turn) return;
+  for (const part of turn.responseParts) {
+    if (part.kind === 'toolCall' && part.toolCall.status === 'pending-confirmation')
+      return { turnId: turn.id, toolCallId: part.toolCall.toolCallId };
+  }
+}
 
 test('两个真实 AHP 连接驱动同一个 stdio ACP Agent', { timeout: 30000 }, async (t) => {
   const demo = await startDemo();
-  const clients = new Set();
+  const clients = new Set<AhpClient>();
   t.after(async () => {
     await Promise.all([...clients].map((client) => client.shutdown()));
     await demo.close();
   });
-  async function join(id) {
+  async function join(id: string) {
     const client = await connect(demo.url, id);
     clients.add(client);
-    const view = { client, updates: [], errors: [] };
+    const updates: ChatState[] = [];
+    const errors: string[] = [];
+    const view = {
+      client,
+      updates,
+      errors,
+      get state() {
+        const latest = updates.at(-1);
+        assert.ok(latest, 'initial chat snapshot');
+        return latest;
+      },
+    };
     await watchChat(
       client,
       demo.chat,
       (state) => {
-        view.state = state;
         view.updates.push(state);
       },
       (err) => view.errors.push(err.message),
@@ -48,8 +66,8 @@ test('两个真实 AHP 连接驱动同一个 stdio ACP Agent', { timeout: 30000 
   const call = await until(() => pending(desktop.state), '第一轮审批');
   assert.ok(desktop.updates.some((s) => text(s.activeTurn) === '已收到消息。'));
   const phone = await join('phone');
-  assert.equal(pending(phone.state).toolCallId, call.toolCallId);
-  const turn = phone.state.activeTurn.id;
+  assert.equal(pending(phone.state)?.toolCallId, call.toolCallId);
+  const turn = call.turnId;
   confirm(phone.client, demo.chat, turn, call.toolCallId, true);
   confirm(desktop.client, demo.chat, turn, call.toolCallId, true);
   await until(() => desktop.state.turns.length === 1 && phone.state.turns.length === 1, '同步完成');
@@ -61,7 +79,7 @@ test('两个真实 AHP 连接驱动同一个 stdio ACP Agent', { timeout: 30000 
   clients.delete(desktop.client);
   sendPrompt(phone.client, demo.chat, '拒绝这次');
   const second = await until(() => pending(phone.state), '拒绝操作');
-  confirm(phone.client, demo.chat, phone.state.activeTurn.id, second.toolCallId, false);
+  confirm(phone.client, demo.chat, second.turnId, second.toolCallId, false);
   await until(() => phone.state.turns.length === 2, '拒绝后回合结束');
   assert.match(text(phone.state.turns[1]), /已拒绝/);
   desktop = await join('desktop');
@@ -69,14 +87,14 @@ test('两个真实 AHP 连接驱动同一个 stdio ACP Agent', { timeout: 30000 
   assert.deepEqual(desktop.state.turns, JSON.parse(JSON.stringify(phone.state.turns)));
 
   sendPrompt(desktop.client, demo.chat, '取消这次');
-  await until(() => pending(phone.state), '等待审批时取消');
-  cancel(phone.client, demo.chat, phone.state.activeTurn.id);
+  const third = await until(() => pending(phone.state), '等待审批时取消');
+  cancel(phone.client, demo.chat, third.turnId);
   await until(() => desktop.state.turns.length === 3 && !desktop.state.activeTurn, '取消后清除待审批');
   assert.equal(desktop.state.turns[2].state, 'cancelled');
 
   sendPrompt(phone.client, demo.chat, '恢复后');
   const fourth = await until(() => pending(phone.state), '取消后可以继续');
-  confirm(phone.client, demo.chat, phone.state.activeTurn.id, fourth.toolCallId, true);
+  confirm(phone.client, demo.chat, fourth.turnId, fourth.toolCallId, true);
   await until(() => desktop.state.turns.length === 4, '再次执行成功');
   assert.match(text(desktop.state.turns[3]), /累计执行 2 次/);
 });

@@ -4,14 +4,28 @@ import { Readable, Writable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import { AgentSideConnection, PROTOCOL_VERSION, ndJsonStream } from '@agentclientprotocol/sdk';
 
-class CountingAgent {
-  sessions = new Map();
-  constructor(connection) {
+import type {
+  Agent,
+  CancelNotification,
+  PromptRequest,
+  PromptResponse,
+  SessionUpdate,
+  ToolCall,
+} from '@agentclientprotocol/sdk';
+
+class CountingAgent implements Agent {
+  private readonly connection: AgentSideConnection;
+  private readonly sessions = new Map<string, { controller: AbortController | null; runs: number }>();
+  constructor(connection: AgentSideConnection) {
     this.connection = connection;
   }
 
   async initialize() {
     return { protocolVersion: PROTOCOL_VERSION, agentCapabilities: {}, authMethods: [] };
+  }
+
+  async authenticate() {
+    return {};
   }
 
   async newSession() {
@@ -20,17 +34,17 @@ class CountingAgent {
     return { sessionId };
   }
 
-  async cancel({ sessionId }) {
+  async cancel({ sessionId }: CancelNotification) {
     this.sessions.get(sessionId)?.controller?.abort();
   }
 
-  async prompt({ sessionId, prompt }) {
+  async prompt({ sessionId, prompt }: PromptRequest): Promise<PromptResponse> {
     const session = this.sessions.get(sessionId);
     if (!session || session.controller) throw new Error('Session missing or busy');
     const controller = new AbortController();
     session.controller = controller;
-    const update = (event) => this.connection.sessionUpdate({ sessionId, update: event });
-    const say = (text) =>
+    const update = (event: SessionUpdate) => this.connection.sessionUpdate({ sessionId, update: event });
+    const say = (text: string) =>
       update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
     try {
       const input = prompt
@@ -45,7 +59,7 @@ class CountingAgent {
         title: '统计消息字符数',
         kind: 'other',
         status: 'pending',
-      };
+      } satisfies ToolCall;
       await update({ sessionUpdate: 'tool_call', ...toolCall });
       const { outcome } = await this.connection.requestPermission({
         sessionId,

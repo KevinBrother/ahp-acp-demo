@@ -6,20 +6,20 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { build } from 'esbuild';
 import { createHost, createPeer, receive } from '@ahpd/sdk';
 import { acpAgent } from '@ahpd/agent-acp';
-import { connect } from './client.js';
+import { connect } from './client.ts';
 
 const root = new URL('../', import.meta.url);
-const file = (path) => fileURLToPath(new URL(path, root));
+const file = (path: string) => fileURLToPath(new URL(path, root));
 
 export async function startDemo({ port = 0, host = '127.0.0.1' } = {}) {
   const token = randomBytes(24).toString('hex');
   const bundle = await build({
-    entryPoints: [file('web/app.js')],
+    entryPoints: [file('web/app.ts')],
     bundle: true,
     write: false,
     format: 'esm',
   });
-  const assets = new Map([
+  const assets = new Map<string, [string, Uint8Array]>([
     ['/', ['text/html; charset=utf-8', await readFile(file('web/index.html'))]],
     ['/style.css', ['text/css; charset=utf-8', await readFile(file('web/style.css'))]],
     ['/app.js', ['text/javascript', bundle.outputFiles[0].contents]],
@@ -30,13 +30,13 @@ export async function startDemo({ port = 0, host = '127.0.0.1' } = {}) {
     command: process.execPath,
     // The bundled counter never reads project configuration, files or hooks.
     honoursTrust: true,
-    args: [file('src/agent.js')],
+    args: [file('src/agent.ts')],
     cwd: file('.'),
   });
   const bridge = createHost({ path: file('.'), agents: [agent], deltaWindowMs: 0 });
   const sockets = new WebSocketServer({ noServer: true });
   const http = createServer((req, res) => {
-    const asset = assets.get(req.url);
+    const asset = assets.get(req.url ?? '');
     if (!asset || req.method !== 'GET') {
       res.writeHead(404).end();
       return;
@@ -49,7 +49,7 @@ export async function startDemo({ port = 0, host = '127.0.0.1' } = {}) {
     res.end(asset[1]);
   });
   http.on('upgrade', (req, socket, head) => {
-    const url = new URL(req.url, 'http://localhost');
+    const url = new URL(req.url ?? '/', 'http://localhost');
     if (url.pathname !== '/ahp' || url.searchParams.get('tkn') !== token) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
@@ -71,15 +71,19 @@ export async function startDemo({ port = 0, host = '127.0.0.1' } = {}) {
     });
     ws.on('error', () => ws.terminate());
   });
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     http.once('error', reject);
     http.listen(port, host, resolve);
   });
-  const address = '127.0.0.1:' + http.address().port;
+  const bound = http.address();
+  if (!bound || typeof bound === 'string') throw new Error('Expected a TCP listener');
+  const address = '127.0.0.1:' + bound.port;
   const url = 'ws://' + address + '/ahp?tkn=' + token;
   async function close() {
     for (const ws of sockets.clients) ws.terminate();
-    await new Promise((resolve) => http.close(resolve));
+    await new Promise<void>((resolve, reject) =>
+      http.close((error) => (error ? reject(error) : resolve())),
+    );
     await bridge.close();
   }
   let setup;
@@ -92,7 +96,8 @@ export async function startDemo({ port = 0, host = '127.0.0.1' } = {}) {
       workingDirectories: [pathToFileURL(file('.')).href],
     });
     const { result } = await setup.subscribe(channel);
-    const chat = result.snapshot.state.defaultChat;
+    const session = result.snapshot?.state;
+    const chat = session && 'defaultChat' in session ? session.defaultChat : undefined;
     if (!chat) throw new Error('Host returned no default chat');
     return {
       url,

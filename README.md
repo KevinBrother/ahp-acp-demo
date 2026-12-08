@@ -2,6 +2,8 @@
 
 在桌面输入一句话，等 Agent 请求权限，再用手机允许或拒绝。两个窗口显示同一次工具调用。自带的 ACP Agent 只统计这句话的 Unicode 码点数，并报告本次会话累计执行了几次。运行演示无需模型账户或 API key。
 
+Host、ACP Agent、浏览器客户端和端到端测试均使用 TypeScript。
+
 ## 运行
 
 需要 Node.js 22.18 或更新版本，以及 pnpm 10.33。打开项目目录后运行：
@@ -30,11 +32,11 @@ pnpm start
 
 | 入口 | 职责 |
 | --- | --- |
-| [src/server.js](src/server.js) | 组装 `@ahpd/sdk` 的 Host 与 `@ahpd/agent-acp` 的适配器，创建共享会话，为浏览器提供受令牌保护的 AHP WebSocket。 |
-| [src/agent.js](src/agent.js) | 通过 ACP SDK 接收 prompt、流式发送文本、请求权限，在获批后计算结果。子进程只用 stdio 交换协议消息。 |
-| [src/client.js](src/client.js) | 使用微软 AHP 1.1.0 客户端订阅快照、消费有序动作，调用官方 reducer 更新状态。审批引用原来的 turn ID 和 tool call ID。 |
-| [web/app.js](web/app.js) | 渲染聊天和待审批工具，发送允许、拒绝、取消。手动重连会重新握手并订阅完整快照。 |
-| [test/bridge.test.js](test/bridge.test.js) | 用两个独立 AHP 连接和真实 ACP 子进程验证完整流程。 |
+| [src/server.ts](src/server.ts) | 组装 `@ahpd/sdk` 的 Host 与 `@ahpd/agent-acp` 的适配器，创建共享会话，为浏览器提供受令牌保护的 AHP WebSocket。 |
+| [src/agent.ts](src/agent.ts) | 通过 ACP SDK 接收 prompt、流式发送文本、请求权限，在获批后计算结果。子进程只用 stdio 交换协议消息。 |
+| [src/client.ts](src/client.ts) | 使用微软 AHP 1.1.0 客户端订阅快照、消费有序动作，调用官方 reducer 更新状态。审批引用原来的 turn ID 和 tool call ID。 |
+| [web/app.ts](web/app.ts) | 渲染聊天和待审批工具，发送允许、拒绝、取消。手动重连会重新握手并订阅完整快照。 |
+| [test/bridge.test.ts](test/bridge.test.ts) | 用两个独立 AHP 连接和真实 ACP 子进程验证完整流程。 |
 
 审批转换由开源适配器 `@ahpd/agent-acp` 负责。ACP Agent 等待一个 `session/request_permission` 回应，Host 向订阅者发布待确认工具状态。一个客户端提交有效的 `chat/toolCallConfirmed` 后，同一次调用的后续审批会被 Host 拒绝。浏览器只渲染 Host 确认的变化。
 
